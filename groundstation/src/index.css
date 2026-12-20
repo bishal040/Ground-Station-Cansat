@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --gs-bg: #eef2f6;
+    --gs-surface: #ffffff;
+    --gs-surface-alt: #f8fafc;
+    --gs-border: #cbd5e1;
+    --gs-border-strong: #94a3b8;
+    --gs-ink: #0b1220;
+    --gs-ink-muted: #334155;
+    --gs-ink-subtle: #475569;
+    --gs-accent: #1d4ed8;
+    --gs-accent-bg: #dbeafe;
+    --gs-good: #047857;
+    --gs-good-bg: #d1fae5;
+    --gs-warn: #b45309;
+    --gs-warn-bg: #fef3c7;
+    --gs-danger: #b91c1c;
+    --gs-danger-bg: #fee2e2;
+  }
+
+  .theme-dark {
+    --gs-bg: #0b1120;
+    --gs-surface: #111827;
+    --gs-surface-alt: #1e293b;
+    --gs-border: #334155;
+    --gs-border-strong: #475569;
+    --gs-ink: #f8fafc;
+    --gs-ink-muted: #cbd5e1;
+    --gs-ink-subtle: #94a3b8;
+    --gs-accent: #60a5fa;
+    --gs-accent-bg: #1e3a8a;
+    --gs-good: #34d399;
+    --gs-good-bg: #064e3b;
+    --gs-warn: #fbbf24;
+    --gs-warn-bg: #78350f;
+    --gs-danger: #f87171;
+    --gs-danger-bg: #7f1d1d;
+  }
+
+  body {
+    background-color: var(--gs-bg);
+    color: var(--gs-ink);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    margin: 0;
+  }
+}
+
+.font-mono-num {
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.gs-panel {
+  background-color: var(--gs-surface);
+  border: 1.5px solid var(--gs-border);
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.gs-panel-alt {
+  background-color: var(--gs-surface-alt);
+  border: 1.5px solid var(--gs-border);
+  border-radius: 8px;
+}
+
+/* Custom crisp scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--gs-surface-alt);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--gs-border-strong);
+  border-radius: 4px;
+}
