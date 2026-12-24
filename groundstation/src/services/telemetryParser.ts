@@ -1,4 +1,4 @@
-import {
+import type {
   ContainerFlightState,
   ContainerTelemetry,
   MissionMode,
@@ -27,9 +27,31 @@ function parseMechState(raw: string): number {
   return Number.isNaN(asHex) ? 0 : asHex;
 }
 
+function wrap360(deg: number): number {
+  const r = deg % 360;
+  return r < 0 ? r + 360 : r;
+}
+
+function shortestAngleDiff(targetDeg: number, currentDeg: number): number {
+  return ((targetDeg - currentDeg + 540) % 360) - 180;
+}
+
+export interface OrientationAngles {
+  roll: number; // deg around +X (East)
+  pitch: number; // deg around +Y (South)
+  yaw: number; // deg around +Z (Nadir), 0° = Camera (-Y) due North, 90° = East
+}
+
 /**
- * Derives Roll (+X East), Pitch (+Y South), Yaw (+Z Nadir) from IMU accel & mag.
- * Camera points due North (-Y), so Yaw = 0° means North.
+ * Derives Roll (+X East), Pitch (+Y South), and Yaw (+Z Nadir, 0° = Camera -Y due North)
+ * from PocketQube IMU sensors using exact tilt-compensated magnetometer heading +
+ * complementary filter fusion with gyroscope rotation rates (ROT_RATE_X/Y/Z).
+ *
+ * Right-handed CanSat 2027 body frame:
+ *   +X = Roll  (East when level & camera due North)
+ *   +Y = Pitch (South when level & camera due North)
+ *   +Z = Yaw   (Down / Nadir toward Earth)
+ *   -Y = Camera boresight (due North at Yaw = 0°)
  */
 export function deriveOrientationFromIMU(
   ax: number,
@@ -37,26 +59,48 @@ export function deriveOrientationFromIMU(
   az: number,
   mx: number,
   my: number,
-  mz: number
-): { roll: number; pitch: number; yaw: number } {
+  mz: number,
+  gyro?: { gx: number; gy: number; gz: number; dt: number },
+  prev?: OrientationAngles | null,
+  alpha = 0.85
+): OrientationAngles {
+  // 1. Instantaneous Roll & Pitch from Accelerometer (gravity along +Z at level rest)
   const rollRad = Math.atan2(ay, az);
   const pitchRad = Math.atan2(-ax, Math.sqrt(ay * ay + az * az));
 
-  // Tilt-compensated magnetic heading
+  const rollAcc = (rollRad * 180) / Math.PI;
+  const pitchAcc = (pitchRad * 180) / Math.PI;
+
+  // 2. Exact Tilt-Compensated Magnetic Heading: v_level = Ry(pitch) * Rx(roll) * m_body
+  //    In (X=East, Y=South, Z=Down), Earth horizontal North vector is along -Y at Yaw=0°.
+  //    Clockwise yaw ψ around +Z Nadir gives: xh = +Bh*sin(ψ), yh = -Bh*cos(ψ) => ψ = atan2(xh, -yh).
   const cosR = Math.cos(rollRad);
   const sinR = Math.sin(rollRad);
   const cosP = Math.cos(pitchRad);
   const sinP = Math.sin(pitchRad);
 
-  const xh = mx * cosP + mz * sinP;
-  const yh = mx * sinR * sinP + my * cosR - mz * sinR * cosP;
-  let yawDeg = (Math.atan2(yh, xh) * 180) / Math.PI;
-  if (yawDeg < 0) yawDeg += 360;
+  const xh = mx * cosP + my * sinR * sinP + mz * cosR * sinP;
+  const yh = my * cosR - mz * sinR;
+  const yawMag = wrap360((Math.atan2(xh, -yh) * 180) / Math.PI);
+
+  // 3. Complementary Filter Fusion with Gyroscope (when valid dt & previous attitude exist)
+  if (prev && gyro && gyro.dt > 0 && gyro.dt <= 2.0) {
+    const rollFused = alpha * (prev.roll + gyro.gx * gyro.dt) + (1 - alpha) * rollAcc;
+    const pitchFused = alpha * (prev.pitch + gyro.gy * gyro.dt) + (1 - alpha) * pitchAcc;
+    const yawGyro = wrap360(prev.yaw + gyro.gz * gyro.dt);
+    const yawFused = wrap360(yawGyro + (1 - alpha) * shortestAngleDiff(yawMag, yawGyro));
+
+    return {
+      roll: Number(rollFused.toFixed(1)),
+      pitch: Number(pitchFused.toFixed(1)),
+      yaw: Number(yawFused.toFixed(1)),
+    };
+  }
 
   return {
-    roll: Number(((rollRad * 180) / Math.PI).toFixed(1)),
-    pitch: Number(((pitchRad * 180) / Math.PI).toFixed(1)),
-    yaw: Number(yawDeg.toFixed(1)),
+    roll: Number(rollAcc.toFixed(1)),
+    pitch: Number(pitchAcc.toFixed(1)),
+    yaw: Number(yawMag.toFixed(1)),
   };
 }
 
@@ -134,17 +178,34 @@ export function parseTelemetryLine(
     const missionTime = parseFloat(parts[2]) || 0;
     const alt = parseFloat(parts[5]) || 0;
 
+    const gx = parseFloat(parts[15]) || 0;
+    const gy = parseFloat(parts[16]) || 0;
+    const gz = parseFloat(parts[17]) || 0;
     const ax = parseFloat(parts[18]) || 0;
     const ay = parseFloat(parts[19]) || 0;
     const az = parseFloat(parts[20]) || 9.81;
     const mx = parseFloat(parts[21]) || 0;
     const my = parseFloat(parts[22]) || 0;
     const mz = parseFloat(parts[23]) || 0;
-    const orientation = deriveOrientationFromIMU(ax, ay, az, mx, my, mz);
+
+    const dt =
+      prevPq && missionTime > prevPq.MISSION_TIME
+        ? missionTime - prevPq.MISSION_TIME
+        : 0;
+
+    const orientation = deriveOrientationFromIMU(
+      ax,
+      ay,
+      az,
+      mx,
+      my,
+      mz,
+      dt > 0 ? { gx, gy, gz, dt } : undefined,
+      prevPq ? { roll: prevPq._roll, pitch: prevPq._pitch, yaw: prevPq._yaw } : null
+    );
 
     let descentRate = 0;
-    if (prevPq && missionTime > prevPq.MISSION_TIME) {
-      const dt = missionTime - prevPq.MISSION_TIME;
+    if (prevPq && dt > 0) {
       descentRate = (prevPq.ALTITUDE - alt) / dt;
     }
 
@@ -166,9 +227,9 @@ export function parseTelemetryLine(
         GNSS_LATITUDE: parseFloat(parts[12]) || 0,
         GNSS_LONGITUDE: parseFloat(parts[13]) || 0,
         GNSS_SATS: parseInt(parts[14], 10) || 0,
-        ROT_RATE_X: parseFloat(parts[15]) || 0,
-        ROT_RATE_Y: parseFloat(parts[16]) || 0,
-        ROT_RATE_Z: parseFloat(parts[17]) || 0,
+        ROT_RATE_X: gx,
+        ROT_RATE_Y: gy,
+        ROT_RATE_Z: gz,
         ACCEL_X: ax,
         ACCEL_Y: ay,
         ACCEL_Z: az,

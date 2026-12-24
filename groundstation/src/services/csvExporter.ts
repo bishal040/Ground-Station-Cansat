@@ -1,4 +1,4 @@
-import { ContainerTelemetry, PocketQubeTelemetry } from '../types/telemetry';
+import type { ContainerTelemetry, PocketQubeTelemetry } from '../types/telemetry';
 
 /**
  * Exact CanSat 2027 Container CSV header (CTR14–CTR22, Note G)

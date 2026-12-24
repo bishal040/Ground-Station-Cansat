@@ -78,8 +78,9 @@ export function App() {
   const [focusNode, setFocusNode] = useState<'ALL' | 'CONTAINER' | 'POCKETQUBE'>('ALL');
   const [logOpen, setLogOpen] = useState<boolean>(false);
 
-  // GS12 Default: Sunlight-readable Diganta Light Theme
+  // GS12 Default: Sunlight-readable Diganta Light Theme + Strict 14pt+ Sunlight Toggle
   const [darkTheme, setDarkTheme] = useState<boolean>(false);
+  const [gs12Strict, setGs12Strict] = useState<boolean>(false);
   const [emaSmoothing, setEmaSmoothing] = useState<boolean>(false);
   const [windowSeconds, setWindowSeconds] = useState<number | null>(120);
   const [utcNow, setUtcNow] = useState<string>(() =>
@@ -154,8 +155,9 @@ export function App() {
   radioConfigRef.current = radioConfig;
 
   useEffect(() => {
-    document.documentElement.classList.toggle('theme-dark', darkTheme);
-  }, [darkTheme]);
+    document.documentElement.classList.toggle('theme-dark', darkTheme && !gs12Strict);
+    document.documentElement.classList.toggle('gs12-strict', gs12Strict);
+  }, [darkTheme, gs12Strict]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -460,7 +462,11 @@ export function App() {
       : 'text-red-600';
 
   return (
-    <div className="min-h-screen xl:h-screen xl:overflow-hidden flex flex-col bg-[var(--gs-bg)] relative">
+    <div
+      className={`min-h-screen flex flex-col bg-[var(--gs-bg)] relative ${
+        gs12Strict ? '' : 'xl:h-screen xl:overflow-hidden'
+      }`}
+    >
       {/* Single Unified Diganta Header Bar (~46px) */}
       <header className="shrink-0 bg-[var(--gs-surface)] border-b-2 border-[var(--gs-border)] px-2.5 py-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -601,7 +607,26 @@ export function App() {
             )}
 
             <button
-              onClick={() => setDarkTheme((d) => !d)}
+              onClick={() => {
+                setGs12Strict((g) => {
+                  const next = !g;
+                  if (next) setDarkTheme(false);
+                  return next;
+                });
+              }}
+              className={`!text-[13px] px-2 py-0.5 ${
+                gs12Strict ? 'diganta-btn-warn' : 'diganta-btn'
+              }`}
+              title="Toggle GS12 Strict Sunlight Mode (≥14 pt font, ultra-high contrast, extra-bold plot traces)"
+            >
+              14pt+
+            </button>
+
+            <button
+              onClick={() => {
+                setGs12Strict(false);
+                setDarkTheme((d) => !d);
+              }}
               className="diganta-btn !text-[13px] px-2 py-0.5"
               title="Toggle GS12 Sunlight Light vs Lab Dark"
             >
@@ -622,7 +647,11 @@ export function App() {
       </header>
 
       {/* Main Content Area: Exact Remaining Viewport Height (Zero Vertical Scroll in Cockpit) */}
-      <main className="flex-1 min-h-0 p-2 flex flex-col overflow-y-auto xl:overflow-hidden">
+      <main
+        className={`flex-1 min-h-0 p-2 flex flex-col overflow-y-auto ${
+          gs12Strict ? '' : 'xl:overflow-hidden'
+        }`}
+      >
         {activeView === 'cockpit' && (
           <div className="flex-1 min-h-0 flex flex-col xl:flex-row gap-2">
             <CockpitSidebar
@@ -637,7 +666,8 @@ export function App() {
             <CockpitAnalyticsGrid
               containerPackets={containerPackets}
               pqPackets={pqPackets}
-              darkTheme={darkTheme}
+              darkTheme={darkTheme && !gs12Strict}
+              gs12Strict={gs12Strict}
               windowSeconds={windowSeconds}
               emaSmoothing={emaSmoothing}
               focusNode={focusNode}

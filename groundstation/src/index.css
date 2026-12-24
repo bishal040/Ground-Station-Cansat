@@ -212,3 +212,64 @@
   background: var(--gs-border-strong);
   border-radius: 4px;
 }
+
+/* ============================================================================
+   GS12 STRICT SUNLIGHT READABILITY MODE (>= 14 pt = 18.67px, ultra-high contrast)
+   ============================================================================ */
+.gs12-strict {
+  --gs-bg: #e5e7eb;
+  --gs-surface: #ffffff;
+  --gs-surface-alt: #f8fafc;
+  --gs-border: #475569;
+  --gs-border-strong: #0f172a;
+  --gs-ink: #000000;
+  --gs-ink-muted: #0f172a;
+  --gs-ink-subtle: #1e293b;
+}
+
+.gs12-strict body {
+  font-size: 14pt;
+}
+
+.gs12-strict .gs-panel {
+  border-width: 2px;
+  border-color: #334155;
+}
+
+.gs12-strict .diganta-status-card,
+.gs12-strict .diganta-hud,
+.gs12-strict .diganta-btn,
+.gs12-strict .diganta-btn-primary,
+.gs12-strict .diganta-btn-danger,
+.gs12-strict .diganta-btn-success,
+.gs12-strict .diganta-btn-warn,
+.gs12-strict button,
+.gs12-strict input,
+.gs12-strict select,
+.gs12-strict th,
+.gs12-strict td,
+.gs12-strict h2,
+.gs12-strict h3,
+.gs12-strict p,
+.gs12-strict label {
+  font-size: 14pt !important;
+  line-height: 1.25 !important;
+}
+
+.gs12-strict .diganta-status-card,
+.gs12-strict .diganta-hud {
+  border-width: 2px;
+  border-color: #0f172a;
+  color: #000000;
+}
+
+.gs12-strict aside {
+  width: 100% !important;
+}
+@media (min-width: 1280px) {
+  .gs12-strict aside {
+    width: 430px !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+}

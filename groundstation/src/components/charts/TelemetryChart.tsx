@@ -14,6 +14,7 @@ interface TelemetryChartProps {
   series: ChartSeries[];
   height?: number;
   darkTheme?: boolean;
+  gs12Strict?: boolean;
   windowSeconds?: number | null; // null = full flight
   yMinFixed?: number;
   yMaxFixed?: number;
@@ -26,18 +27,20 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
   series,
   height = 175,
   darkTheme = false,
+  gs12Strict = false,
   windowSeconds = 120,
   yMinFixed,
   yMaxFixed,
   badgeText,
 }) => {
   const width = 560;
-  const padL = 64;
-  const padR = 14;
-  const padT = 12;
-  const padB = 30;
+  const effectiveHeight = gs12Strict ? Math.max(height, 230) : height;
+  const padL = gs12Strict ? 78 : 64;
+  const padR = 16;
+  const padT = 14;
+  const padB = gs12Strict ? 38 : 30;
   const plotW = width - padL - padR;
-  const plotH = height - padT - padB;
+  const plotH = effectiveHeight - padT - padB;
 
   const { filteredSeries, minT, maxT, minY, maxY, yTicks, xTicks } = useMemo(() => {
     let latestT = 0;
@@ -122,9 +125,12 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
   const toX = (t: number) => padL + ((t - minT) / (maxT - minT)) * plotW;
   const toY = (v: number) => padT + plotH - ((v - minY) / (maxY - minY)) * plotH;
 
-  const axisColor = darkTheme ? '#CBD5E1' : '#111827';
-  const gridColor = darkTheme ? '#334155' : '#CBD5E1';
-  const labelColor = darkTheme ? '#F8FAFC' : '#111827';
+  const axisColor = darkTheme ? '#CBD5E1' : '#000000';
+  const gridColor = darkTheme ? '#334155' : gs12Strict ? '#94A3B8' : '#CBD5E1';
+  const labelColor = darkTheme ? '#F8FAFC' : '#000000';
+  const tickFontSize = gs12Strict ? 19 : 16;
+  const axisWidth = gs12Strict ? 3.4 : 2.8;
+  const traceWidth = gs12Strict ? 4.2 : 3.2;
 
   return (
     <div className="gs-panel p-2 flex flex-col h-full min-h-0 overflow-hidden">
@@ -169,8 +175,8 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
       {/* Flexible SVG Plot filling exact cell height */}
       <div className="flex-1 min-h-0 w-full overflow-hidden">
         <svg
-          viewBox={`0 0 ${width} ${height}`}
-          preserveAspectRatio="none"
+          viewBox={`0 0 ${width} ${effectiveHeight}`}
+          preserveAspectRatio={gs12Strict ? 'xMidYMid meet' : 'none'}
           className="w-full h-full block select-none"
           role="img"
           aria-label={`${title} real-time plot`}
@@ -185,15 +191,15 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
                   x2={width - padR}
                   y2={y}
                   stroke={gridColor}
-                  strokeWidth={idx === 0 ? 2 : 1.1}
+                  strokeWidth={idx === 0 ? 2 : 1.2}
                   strokeDasharray={idx === 0 ? undefined : '4 4'}
                 />
                 <text
-                  x={padL - 7}
-                  y={y + 5}
+                  x={padL - 8}
+                  y={y + 6}
                   textAnchor="end"
                   fill={labelColor}
-                  fontSize="16"
+                  fontSize={tickFontSize}
                   fontWeight="800"
                   className="font-mono-num"
                 >
@@ -213,15 +219,15 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
                   x2={x}
                   y2={padT + plotH}
                   stroke={gridColor}
-                  strokeWidth={idx === 0 ? 2 : 1}
+                  strokeWidth={idx === 0 ? 2 : 1.1}
                   strokeDasharray={idx === 0 ? undefined : '4 4'}
                 />
                 <text
                   x={x}
-                  y={height - 7}
+                  y={effectiveHeight - 8}
                   textAnchor="middle"
                   fill={labelColor}
-                  fontSize="15"
+                  fontSize={tickFontSize}
                   fontWeight="800"
                   className="font-mono-num"
                 >
@@ -238,7 +244,7 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
             x2={padL}
             y2={padT + plotH}
             stroke={axisColor}
-            strokeWidth="2.8"
+            strokeWidth={axisWidth}
           />
           <line
             x1={padL}
@@ -246,7 +252,7 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
             x2={width - padR}
             y2={padT + plotH}
             stroke={axisColor}
-            strokeWidth="2.8"
+            strokeWidth={axisWidth}
           />
 
           {/* Bold Plot Traces (GS12) */}
@@ -275,17 +281,17 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
                   d={pathD}
                   fill="none"
                   stroke={s.color}
-                  strokeWidth="3.2"
+                  strokeWidth={traceWidth}
                   strokeLinejoin="round"
                   strokeLinecap="round"
                 />
                 <circle
                   cx={toX(lastPt.t)}
                   cy={toY(lastPt.v)}
-                  r="4.5"
+                  r={gs12Strict ? 5.5 : 4.5}
                   fill={s.color}
                   stroke={darkTheme ? '#0B1120' : '#FFFFFF'}
-                  strokeWidth="1.8"
+                  strokeWidth="2"
                 />
               </g>
             );
@@ -297,9 +303,9 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
               y={padT + plotH / 2}
               textAnchor="middle"
               fill={axisColor}
-              fontSize="16"
+              fontSize={tickFontSize}
               fontWeight="800"
-              opacity="0.6"
+              opacity="0.65"
             >
               Awaiting Telemetry...
             </text>

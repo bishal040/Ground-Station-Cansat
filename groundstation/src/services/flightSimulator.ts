@@ -1,4 +1,4 @@
-import {
+import type {
   ContainerFlightState,
   ContainerTelemetry,
   MissionMode,
@@ -496,8 +496,9 @@ export class CanSatFlightSimulator {
         ACCEL_X: Number((-9.81 * Math.sin(pitchRad)).toFixed(3)),
         ACCEL_Y: Number((9.81 * Math.sin(rollRad) * Math.cos(pitchRad)).toFixed(3)),
         ACCEL_Z: Number((9.81 * Math.cos(rollRad) * Math.cos(pitchRad)).toFixed(3)),
-        MAG_X: Math.round(240 * Math.cos(yawRad)),
-        MAG_Y: Math.round(240 * Math.sin(yawRad)),
+        // CanSat 2027 right-handed (X=East, Y=South, Z=Down): North horizontal field is -Y at Yaw=0°
+        MAG_X: Math.round(240 * Math.sin(yawRad)),
+        MAG_Y: Math.round(-240 * Math.cos(yawRad)),
         MAG_Z: 410,
         SOLAR_1: Number(solar1V.toFixed(2)),
         SOLAR_2: Number(solar2V.toFixed(2)),

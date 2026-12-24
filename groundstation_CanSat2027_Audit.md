@@ -7,9 +7,9 @@
 
 | Category | Software Status | Notes |
 |---|---|---|
-| **1. Radio & Link (X1–X6)** | `PASS` (SW) / `FW Needed` | X4/X5 enforced in GCS; X1–X3/X6 configured & validated in UI, must be flashed on ESP32s. |
+| **1. Radio & Link (X1–X6)** | `PASS` (SW + ESP32 Bridge) | X4/X5 enforced in GCS & `esp32_gs_bridge/`; X1–X3/X6 implemented in `esp32_gs_bridge.ino` (flash with your team MACs & channel). |
 | **2. Ground Station General (GS1–GS18)** | `PASS` | All software items pass; GS9/10/15/18 are physical/hardware setup items. |
-| **3. Display & Plots (GS2–GS5, GS12)** | `PARTIAL` (GS12 font) | Every GS2–GS5 plot & field passes; GS12 compact labels (`11px`–`14px`) are below strict `14 pt`. |
+| **3. Display & Plots (GS2–GS5, GS12)** | `PASS` | Every GS2–GS5 plot & field passes; GS12 `14pt+` toggle enforces ≥ 14 pt font, ultra-high contrast, and extra-bold traces/axes. |
 | **4. Telemetry Data Files (GS13)** | `PASS` | Dual CSVs, exact names/headers, no commas, single `\r`, IndexedDB crash-save, USB export. |
 | **5. Telemetry Formats (CTR14–22, PQ19–35)** | `PASS` | Exact 13-col Container & 29/30-col PocketQube schemas, resolutions, 4 Hz ingestion, axis convention. |
 | **6. Commands (GS6, CTR17, PQ11/17–19, F3)** | `PASS` | Every required command implemented with unicast addressing & 2-click guards on `ARM`/`RELEASE`. |
@@ -22,12 +22,12 @@
 
 | Req | Requirement | Status | Why / Why Not |
 |---|---|---|---|
-| **X1** | ESP-NOW protocol used for all radios | **N/A (HW/FW)** | ESP-NOW runs on your ESP32 transceiver firmware, while the GCS connects to it over USB Web Serial (`serialLink.ts`). |
-| **X2** | Assigned team channel set before launch site | **PARTIAL (FW)** | The GCS lets you configure and persist your assigned channel (1–13) in `localStorage`, while your ESP32 firmware must enforce it on the radio. |
-| **X3** | Container & PQ use GS MAC as peer MAC | **PARTIAL (FW)** | `RadioConfigPanel` records and persists all three MAC addresses (GS, Container, PQ), while actual peer MAC pairing must be flashed onto the ESP32s. |
-| **X4** | Receive only your team's telemetry | **PASS** | `telemetryParser.ts` enforces `strictTeamFilter` by default, rejecting any packet whose ID is not `<TEAM>C` or `<TEAM>P` and counting foreign rejections. |
-| **X5** | Command only your PocketQube & Container | **PASS** | `App.tsx` prefixes every outgoing serial command with explicit unicast team+node addressing (`CMD,<TEAM>C,...` or `CMD,<TEAM>P,...`). |
-| **X6** | No broadcast address used by any radio | **PASS (UI) / FW** | Both `RadioConfigPanel` and `CockpitSidebar` raise an alarm if `FF:FF:FF:FF:FF:FF` is entered, though ESP32 firmware must also avoid broadcast transmissions. |
+| **X1** | ESP-NOW protocol used for all radios | **PASS (ESP32 FW)** | `esp32_gs_bridge/esp32_gs_bridge.ino` implements ESP-NOW (`WIFI_STA`, `WIFI_PS_NONE`) and bridges cleanly to `groundstation/` over USB Web Serial. |
+| **X2** | Assigned team channel set before launch site | **PASS (ESP32 FW)** | `ESPNOW_CHANNEL` locks the ESP32 radio channel at boot, and `RadioConfigPanel` persists your assigned channel (1–13) in `localStorage`. |
+| **X3** | Container & PQ use GS MAC as peer MAC | **PASS (ESP32 FW)** | `esp32_gs_bridge.ino` prints `# GS_MAC=...` on boot for your flight nodes and pairs explicitly with `CONTAINER_MAC` and `POCKETQUBE_MAC`. |
+| **X4** | Receive only your team's telemetry | **PASS** | Both `esp32_gs_bridge.ino` (source MAC filter) and `telemetryParser.ts` (`strictTeamFilter` on `<TEAM>C`/`<TEAM>P`) reject all foreign team packets. |
+| **X5** | Command only your PocketQube & Container | **PASS** | `App.tsx` addresses commands as `CMD,<TEAM>C/P,<CMD>` and `esp32_gs_bridge.ino` forwards them via unicast ESP-NOW strictly to your team's peer MACs. |
+| **X6** | No broadcast address used by any radio | **PASS** | Both the GCS UI and `esp32_gs_bridge.ino` actively block and alarm on broadcast MAC `FF:FF:FF:FF:FF:FF`. |
 
 ---
 
@@ -56,7 +56,7 @@
 | **GS3** | All other Container telemetry as graphics/text | **PASS** | `CockpitSidebar` and the top bar show `ID`, `MODE`, `STATE`, `MISSION_TIME`, `PACKET_COUNT`, `COMMAND_COUNT`, `PRESSURE`, `BATT_V`, `MECH_STATE` hex + tiles, `CMD_ECHO`, and descent rate. |
 | **GS4** | PQ plots: Alt, Temp, Batt V/I, 3-Axis Orient., GPS, Solar 1/2 | **PASS** | All seven required PocketQube plots plus the 3D Attitude & Camera Heading visualizer and offline SVG GPS Ground Track are rendered simultaneously in the `3×3` cockpit grid. |
 | **GS5** | All other PocketQube telemetry as graphics/text | **PASS** | `CockpitSidebar` and the IMU/Mag card display `ID`, `MODE`, `MISSION_TIME`, `PACKET_COUNT`, `COMMAND_COUNT`, `PRESSURE`, `GNSS_*`, `ROT_RATE`, `ACCEL`, `MAG`, `MECH_STATE`, `CMD_ECHO`, `IMAGE_STABILIZATION`, and `SCIENCE_EXP`. |
-| **GS12** | Sunlight readability (light theme, bold traces/axes, ≥ 14 pt) | **PARTIAL** | Dark-on-light contrast and bold traces/axes (`3.2px` / `2.8px`) pass, but compact single-screen labels and buttons (`11px`–`14px`, ~8–10.5 pt) are smaller than the strict 14 pt (~18.7 px) minimum. |
+| **GS12** | Sunlight readability (light theme, bold traces/axes, ≥ 14 pt) | **PASS** | Default high-contrast light theme + bold traces/axes pass, and the `14pt+` header toggle enforces strict ≥ 14 pt typography, `#000` ink, and `4.2px`/`3.4px` plot lines. |
 
 ---
 
@@ -79,7 +79,7 @@
 | Container 13-column CSV schema & resolutions | **PASS** | Matches exact column order (`ID` through `CMD_ECHO`, using `BATT_V`/`BATT_I` per Note G) and resolutions (`1 ms`, `0.1 m`, `1 Pa`, `0.1 °C`, `0.01 V`, `1 mA`, hex `MECH_STATE`). |
 | Container rate behavior (4 Hz → 1 Hz +5s → stop) | **PASS** | `SerialLinkService` ingests at full 4 Hz+ without loss, and `CanSatFlightSimulator` accurately models the 4 Hz → 1 Hz → landing stop transitions. |
 | PocketQube 29/30-column CSV schema & resolutions | **PASS** | Matches all 29 required columns plus optional `SCIENCE_EXP` at the end with exact resolutions (`0.1 deg/s`, `0.001 m/s²`, `1 mG`, `0.01 V`, `1 mA`, hex `MECH_STATE`). |
-| PocketQube 4 Hz rate & IMU axis convention | **PASS** | `deriveOrientationFromIMU()` and `AttitudeVisualizer` implement the `+X` East, `+Y` South, `+Z` Nadir, `-Y` North camera convention and 4 Hz telemetry handling. |
+| PocketQube 4 Hz rate & IMU axis convention | **PASS** | `deriveOrientationFromIMU()` fuses gyro (`ROT_RATE_X/Y/Z`) + accel + tilt-compensated mag in the exact `+X` East, `+Y` South, `+Z` Nadir, `-Y` North camera frame. |
 
 ---
 

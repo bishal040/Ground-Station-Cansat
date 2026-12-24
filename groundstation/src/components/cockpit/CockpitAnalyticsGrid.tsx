@@ -8,6 +8,7 @@ interface CockpitAnalyticsGridProps {
   containerPackets: ContainerTelemetry[];
   pqPackets: PocketQubeTelemetry[];
   darkTheme: boolean;
+  gs12Strict: boolean;
   windowSeconds: number | null;
   emaSmoothing: boolean;
   focusNode: 'ALL' | 'CONTAINER' | 'POCKETQUBE';
@@ -29,6 +30,7 @@ export const CockpitAnalyticsGrid: React.FC<CockpitAnalyticsGridProps> = ({
   containerPackets,
   pqPackets,
   darkTheme,
+  gs12Strict,
   windowSeconds,
   emaSmoothing,
   focusNode,
@@ -147,12 +149,17 @@ export const CockpitAnalyticsGrid: React.FC<CockpitAnalyticsGridProps> = ({
 
   if (focusNode === 'CONTAINER') {
     return (
-      <div className="flex-1 min-w-0 xl:h-full grid grid-cols-1 md:grid-cols-2 xl:grid-rows-2 gap-2 min-h-0">
+      <div
+        className={`flex-1 min-w-0 grid grid-cols-1 md:grid-cols-2 gap-2 min-h-0 ${
+          gs12Strict ? '' : 'xl:h-full xl:grid-rows-2'
+        }`}
+      >
         <TelemetryChart
           title="Container Altitude"
           unit="m"
           badgeText="GS2"
           darkTheme={darkTheme}
+          gs12Strict={gs12Strict}
           windowSeconds={windowSeconds}
           yMinFixed={0}
           series={[{ label: 'Alt', color: '#1D4ED8', data: cAlt, decimals: 1 }]}
@@ -162,6 +169,7 @@ export const CockpitAnalyticsGrid: React.FC<CockpitAnalyticsGridProps> = ({
           unit="°C"
           badgeText="GS2"
           darkTheme={darkTheme}
+          gs12Strict={gs12Strict}
           windowSeconds={windowSeconds}
           series={[{ label: 'Temp', color: '#DC2626', data: cTemp, decimals: 1 }]}
         />
@@ -170,6 +178,7 @@ export const CockpitAnalyticsGrid: React.FC<CockpitAnalyticsGridProps> = ({
           unit="mA"
           badgeText="GS2"
           darkTheme={darkTheme}
+          gs12Strict={gs12Strict}
           windowSeconds={windowSeconds}
           yMinFixed={0}
           series={[{ label: 'Curr', color: '#047857', data: cCurr, decimals: 0 }]}
@@ -179,6 +188,7 @@ export const CockpitAnalyticsGrid: React.FC<CockpitAnalyticsGridProps> = ({
           unit="V"
           badgeText="CTR21"
           darkTheme={darkTheme}
+          gs12Strict={gs12Strict}
           windowSeconds={windowSeconds}
           series={[{ label: 'Volt', color: '#7C3AED', data: cVolt, decimals: 2 }]}
         />
@@ -188,12 +198,17 @@ export const CockpitAnalyticsGrid: React.FC<CockpitAnalyticsGridProps> = ({
 
   if (focusNode === 'POCKETQUBE') {
     return (
-      <div className="flex-1 min-w-0 xl:h-full grid grid-cols-1 md:grid-cols-3 xl:grid-rows-3 gap-2 min-h-0">
+      <div
+        className={`flex-1 min-w-0 grid grid-cols-1 gap-2 min-h-0 ${
+          gs12Strict ? 'lg:grid-cols-2' : 'md:grid-cols-3 xl:h-full xl:grid-rows-3'
+        }`}
+      >
         <TelemetryChart
           title="PQ Altitude (Baro + GNSS)"
           unit="m"
           badgeText="GS4"
           darkTheme={darkTheme}
+          gs12Strict={gs12Strict}
           windowSeconds={windowSeconds}
           yMinFixed={0}
           series={[
@@ -206,6 +221,7 @@ export const CockpitAnalyticsGrid: React.FC<CockpitAnalyticsGridProps> = ({
           unit="°C"
           badgeText="GS4"
           darkTheme={darkTheme}
+          gs12Strict={gs12Strict}
           windowSeconds={windowSeconds}
           series={[{ label: 'Temp', color: '#DC2626', data: pTempRaw, decimals: 1 }]}
         />
@@ -214,6 +230,7 @@ export const CockpitAnalyticsGrid: React.FC<CockpitAnalyticsGridProps> = ({
           unit="V"
           badgeText="GS4"
           darkTheme={darkTheme}
+          gs12Strict={gs12Strict}
           windowSeconds={windowSeconds}
           yMinFixed={0}
           series={[
@@ -226,6 +243,7 @@ export const CockpitAnalyticsGrid: React.FC<CockpitAnalyticsGridProps> = ({
           unit="V"
           badgeText="GS4"
           darkTheme={darkTheme}
+          gs12Strict={gs12Strict}
           windowSeconds={windowSeconds}
           series={[{ label: 'Volt', color: '#047857', data: pVolt, decimals: 2 }]}
         />
@@ -234,6 +252,7 @@ export const CockpitAnalyticsGrid: React.FC<CockpitAnalyticsGridProps> = ({
           unit="mA"
           badgeText="GS4"
           darkTheme={darkTheme}
+          gs12Strict={gs12Strict}
           windowSeconds={windowSeconds}
           yMinFixed={0}
           series={[{ label: 'Curr', color: '#7C3AED', data: pCurrRaw, decimals: 0 }]}
@@ -243,6 +262,7 @@ export const CockpitAnalyticsGrid: React.FC<CockpitAnalyticsGridProps> = ({
           unit="°"
           badgeText="GS4"
           darkTheme={darkTheme}
+          gs12Strict={gs12Strict}
           windowSeconds={windowSeconds}
           series={[
             { label: 'R', color: '#DC2626', data: pRoll, decimals: 1 },
@@ -296,12 +316,17 @@ export const CockpitAnalyticsGrid: React.FC<CockpitAnalyticsGridProps> = ({
 
   // Default ALL Mode: Exact 3×3 single-screen Diganta grid covering ALL GS2–GS5 plots
   return (
-    <div className="flex-1 min-w-0 xl:h-full grid grid-cols-1 md:grid-cols-3 xl:grid-rows-3 gap-2 min-h-0">
+    <div
+      className={`flex-1 min-w-0 grid grid-cols-1 gap-2 min-h-0 ${
+        gs12Strict ? 'lg:grid-cols-2' : 'md:grid-cols-3 xl:h-full xl:grid-rows-3'
+      }`}
+    >
       <TelemetryChart
         title="Altitude (C + P)"
         unit="m"
         badgeText="GS2/4"
         darkTheme={darkTheme}
+        gs12Strict={gs12Strict}
         windowSeconds={windowSeconds}
         yMinFixed={0}
         series={[
@@ -314,6 +339,7 @@ export const CockpitAnalyticsGrid: React.FC<CockpitAnalyticsGridProps> = ({
         unit="°C"
         badgeText="GS2/4"
         darkTheme={darkTheme}
+        gs12Strict={gs12Strict}
         windowSeconds={windowSeconds}
         series={[
           { label: 'C', color: '#DC2626', data: cTemp, decimals: 1 },
@@ -325,6 +351,7 @@ export const CockpitAnalyticsGrid: React.FC<CockpitAnalyticsGridProps> = ({
         unit="mA"
         badgeText="GS2/4"
         darkTheme={darkTheme}
+        gs12Strict={gs12Strict}
         windowSeconds={windowSeconds}
         yMinFixed={0}
         series={[
@@ -338,6 +365,7 @@ export const CockpitAnalyticsGrid: React.FC<CockpitAnalyticsGridProps> = ({
         unit="V"
         badgeText="GS4"
         darkTheme={darkTheme}
+        gs12Strict={gs12Strict}
         windowSeconds={windowSeconds}
         series={[{ label: 'V', color: '#047857', data: pVolt, decimals: 2 }]}
       />
@@ -346,6 +374,7 @@ export const CockpitAnalyticsGrid: React.FC<CockpitAnalyticsGridProps> = ({
         unit="V"
         badgeText="GS4"
         darkTheme={darkTheme}
+        gs12Strict={gs12Strict}
         windowSeconds={windowSeconds}
         yMinFixed={0}
         series={[
@@ -358,6 +387,7 @@ export const CockpitAnalyticsGrid: React.FC<CockpitAnalyticsGridProps> = ({
         unit="°"
         badgeText="GS4"
         darkTheme={darkTheme}
+        gs12Strict={gs12Strict}
         windowSeconds={windowSeconds}
         series={[
           { label: 'R', color: '#DC2626', data: pRoll, decimals: 1 },
