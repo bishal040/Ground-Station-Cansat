@@ -95,18 +95,19 @@ export const AttitudeVisualizer: React.FC<AttitudeVisualizerProps> = ({
   const ringColor = darkTheme ? '#334155' : '#CBD5E1';
 
   return (
-    <div className="gs-panel p-3.5 flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-[16px] font-extrabold tracking-tight text-[var(--gs-ink)]">
-          3D Attitude & Camera Heading
+    <div className="gs-panel p-2 flex flex-col h-full min-h-0 overflow-hidden gap-1">
+      <div className="flex items-center justify-between gap-1.5 shrink-0">
+        <h3 className="text-[14px] font-extrabold tracking-tight text-[var(--gs-ink)] truncate">
+          3D Attitude & Camera
         </h3>
-        <span className="font-mono-num text-[12px] font-bold px-2 py-0.5 rounded bg-[var(--gs-accent-bg)] text-[var(--gs-accent)]">
-          CAM: -Y (NORTH)
+        <span className="diganta-hud !py-0.5 !px-2 font-mono-num text-[12px] font-extrabold text-[var(--gs-accent)] shrink-0">
+          CAM -Y (N)
         </span>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-[225px_1fr] gap-3 items-center">
-        <svg viewBox={`0 0 ${size} ${size}`} className="w-full max-w-[225px] mx-auto block">
+      <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_140px] gap-2 items-center">
+        <div className="h-full min-h-0 flex items-center justify-center">
+          <svg viewBox={`0 0 ${size} ${size}`} className="max-h-full max-w-full w-auto h-full block">
           {/* Reference Horizon Ring */}
           <ellipse
             cx={cx}
@@ -165,38 +166,28 @@ export const AttitudeVisualizer: React.FC<AttitudeVisualizerProps> = ({
             CAM (-Y)
           </text>
         </svg>
+        </div>
 
-        <div className="flex flex-col gap-2">
-          <div className="grid grid-cols-3 gap-2">
-            <div className="gs-panel-alt p-2 text-center">
-              <div className="text-[11px] font-bold uppercase text-red-700 dark:text-red-400">Roll (+X)</div>
-              <div className="font-mono-num text-[18px] font-extrabold text-[var(--gs-ink)]">
-                {roll.toFixed(1)}°
-              </div>
-            </div>
-            <div className="gs-panel-alt p-2 text-center">
-              <div className="text-[11px] font-bold uppercase text-emerald-700 dark:text-emerald-400">Pitch (+Y)</div>
-              <div className="font-mono-num text-[18px] font-extrabold text-[var(--gs-ink)]">
-                {pitch.toFixed(1)}°
-              </div>
-            </div>
-            <div className="gs-panel-alt p-2 text-center">
-              <div className="text-[11px] font-bold uppercase text-violet-700 dark:text-violet-400">Yaw (+Z)</div>
-              <div className="font-mono-num text-[18px] font-extrabold text-[var(--gs-ink)]">
-                {yaw.toFixed(1)}°
-              </div>
-            </div>
+        <div className="flex flex-col gap-1.5 min-w-0">
+          <div className="gs-panel-alt px-2 py-1 flex items-center justify-between">
+            <span className="text-[12px] font-extrabold text-red-700 dark:text-red-400">R (+X)</span>
+            <span className="font-mono-num text-[15px] font-extrabold">{roll.toFixed(1)}°</span>
           </div>
-          <div className="gs-panel-alt p-2.5 flex items-center justify-between">
-            <span className="text-[12px] font-bold uppercase text-[var(--gs-ink-subtle)]">
-              Image Stabilization
-            </span>
-            <span className="font-mono-num text-[14px] font-extrabold text-[var(--gs-ink)]">
+          <div className="gs-panel-alt px-2 py-1 flex items-center justify-between">
+            <span className="text-[12px] font-extrabold text-emerald-700 dark:text-emerald-400">P (+Y)</span>
+            <span className="font-mono-num text-[15px] font-extrabold">{pitch.toFixed(1)}°</span>
+          </div>
+          <div className="gs-panel-alt px-2 py-1 flex items-center justify-between">
+            <span className="text-[12px] font-extrabold text-violet-700 dark:text-violet-400">Y (+Z)</span>
+            <span className="font-mono-num text-[15px] font-extrabold">{yaw.toFixed(1)}°</span>
+          </div>
+          <div className="gs-panel-alt px-2 py-1 text-center">
+            <div className="text-[10px] font-extrabold uppercase text-[var(--gs-ink-subtle)]">
+              Stabilization
+            </div>
+            <div className="font-mono-num text-[12px] font-extrabold text-[var(--gs-ink)] truncate" title={stabilization}>
               {stabilization}
-            </span>
-          </div>
-          <div className="text-[12px] font-semibold text-[var(--gs-ink-muted)] leading-snug">
-            Axis convention: <strong>+X</strong> Roll East · <strong>+Y</strong> Pitch South · <strong>+Z</strong> Yaw Nadir · Camera due <strong>North (-Y)</strong>
+            </div>
           </div>
         </div>
       </div>

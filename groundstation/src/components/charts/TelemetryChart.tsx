@@ -24,7 +24,7 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
   title,
   unit,
   series,
-  height = 205,
+  height = 175,
   darkTheme = false,
   windowSeconds = 120,
   yMinFixed,
@@ -32,10 +32,10 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
   badgeText,
 }) => {
   const width = 560;
-  const padL = 62;
-  const padR = 18;
-  const padT = 16;
-  const padB = 34;
+  const padL = 64;
+  const padR = 14;
+  const padT = 12;
+  const padB = 30;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
 
@@ -89,11 +89,14 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
       mnY = yMinFixed !== undefined ? Math.max(yMinFixed, mid - 1) : mid - 1;
       mxY = mid + 1;
     } else {
-      mnY = yMinFixed !== undefined ? Math.max(yMinFixed, mnY - rangeY * 0.06) : mnY - rangeY * 0.08;
+      mnY =
+        yMinFixed !== undefined
+          ? Math.max(yMinFixed, mnY - rangeY * 0.06)
+          : mnY - rangeY * 0.08;
       mxY += rangeY * 0.1;
     }
 
-    const yTickCount = 4;
+    const yTickCount = 3;
     const yt: number[] = [];
     for (let i = 0; i <= yTickCount; i++) {
       yt.push(mnY + ((mxY - mnY) * i) / yTickCount);
@@ -119,61 +122,59 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
   const toX = (t: number) => padL + ((t - minT) / (maxT - minT)) * plotW;
   const toY = (v: number) => padT + plotH - ((v - minY) / (maxY - minY)) * plotH;
 
-  const axisColor = darkTheme ? '#94A3B8' : '#1E293B';
+  const axisColor = darkTheme ? '#CBD5E1' : '#111827';
   const gridColor = darkTheme ? '#334155' : '#CBD5E1';
-  const labelColor = darkTheme ? '#E2E8F0' : '#0F172A';
+  const labelColor = darkTheme ? '#F8FAFC' : '#111827';
 
   return (
-    <div className="gs-panel p-3.5 flex flex-col gap-2">
-      {/* Header Row: Title + Live Value(s) */}
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h3 className="text-[16px] font-extrabold tracking-tight text-[var(--gs-ink)]">
+    <div className="gs-panel p-2 flex flex-col h-full min-h-0 overflow-hidden">
+      {/* Compact Diganta Top Bar + HUD Overlay Pill */}
+      <div className="flex items-center justify-between gap-1.5 pb-1 shrink-0 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <h3 className="text-[14px] font-extrabold tracking-tight text-[var(--gs-ink)] truncate">
             {title}
           </h3>
           {badgeText && (
-            <span className="text-[12px] font-bold px-2 py-0.5 rounded bg-[var(--gs-surface-alt)] border border-[var(--gs-border)] text-[var(--gs-ink-muted)]">
+            <span className="text-[11px] font-extrabold px-1.5 py-0.5 rounded bg-[var(--gs-surface-alt)] border border-[var(--gs-border)] text-[var(--gs-ink-muted)] shrink-0">
               {badgeText}
             </span>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="diganta-hud !py-0.5 !px-2 flex items-center gap-2 font-mono-num shrink-0">
           {series.map((s) => {
             const latest = s.data.length > 0 ? s.data[s.data.length - 1].v : null;
             const dec = s.decimals ?? 1;
             return (
-              <div key={s.label} className="flex items-center gap-1.5">
+              <span key={s.label} className="inline-flex items-center gap-1">
                 <span
-                  className="inline-block w-3 h-3 rounded-sm shrink-0"
+                  className="inline-block w-2.5 h-2.5 rounded-xs shrink-0"
                   style={{ backgroundColor: s.color }}
                 />
                 {series.length > 1 && (
-                  <span className="text-[13px] font-bold text-[var(--gs-ink-muted)]">
-                    {s.label}:
-                  </span>
+                  <span className="text-[12px] font-bold opacity-80">{s.label}:</span>
                 )}
-                <span className="font-mono-num text-[19px] font-extrabold text-[var(--gs-ink)] leading-none">
+                <span className="text-[14px] font-extrabold">
                   {latest !== null ? latest.toFixed(dec) : '—'}
                 </span>
-                <span className="text-[13px] font-bold text-[var(--gs-ink-subtle)]">
+                <span className="text-[11px] font-bold opacity-75">
                   {s.unit ?? unit}
                 </span>
-              </div>
+              </span>
             );
           })}
         </div>
       </div>
 
-      {/* SVG Plot Area */}
-      <div className="w-full overflow-hidden">
+      {/* Flexible SVG Plot filling exact cell height */}
+      <div className="flex-1 min-h-0 w-full overflow-hidden">
         <svg
           viewBox={`0 0 ${width} ${height}`}
-          className="w-full h-auto block select-none"
+          preserveAspectRatio="none"
+          className="w-full h-full block select-none"
           role="img"
           aria-label={`${title} real-time plot`}
         >
-          {/* Horizontal gridlines & Y ticks */}
           {yTicks.map((val, idx) => {
             const y = toY(val);
             return (
@@ -184,16 +185,16 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
                   x2={width - padR}
                   y2={y}
                   stroke={gridColor}
-                  strokeWidth={idx === 0 ? 1.8 : 1.1}
+                  strokeWidth={idx === 0 ? 2 : 1.1}
                   strokeDasharray={idx === 0 ? undefined : '4 4'}
                 />
                 <text
-                  x={padL - 8}
-                  y={y + 4.5}
+                  x={padL - 7}
+                  y={y + 5}
                   textAnchor="end"
                   fill={labelColor}
-                  fontSize="13"
-                  fontWeight="700"
+                  fontSize="16"
+                  fontWeight="800"
                   className="font-mono-num"
                 >
                   {maxY - minY >= 40 ? Math.round(val).toString() : val.toFixed(1)}
@@ -202,7 +203,6 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
             );
           })}
 
-          {/* Vertical gridlines & X ticks */}
           {xTicks.map((t, idx) => {
             const x = toX(t);
             return (
@@ -213,16 +213,16 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
                   x2={x}
                   y2={padT + plotH}
                   stroke={gridColor}
-                  strokeWidth={idx === 0 ? 1.8 : 1}
+                  strokeWidth={idx === 0 ? 2 : 1}
                   strokeDasharray={idx === 0 ? undefined : '4 4'}
                 />
                 <text
                   x={x}
-                  y={height - 10}
+                  y={height - 7}
                   textAnchor="middle"
                   fill={labelColor}
-                  fontSize="13"
-                  fontWeight="700"
+                  fontSize="15"
+                  fontWeight="800"
                   className="font-mono-num"
                 >
                   {t.toFixed(0)}s
@@ -238,7 +238,7 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
             x2={padL}
             y2={padT + plotH}
             stroke={axisColor}
-            strokeWidth="2.4"
+            strokeWidth="2.8"
           />
           <line
             x1={padL}
@@ -246,14 +246,17 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
             x2={width - padR}
             y2={padT + plotH}
             stroke={axisColor}
-            strokeWidth="2.4"
+            strokeWidth="2.8"
           />
 
-          {/* Plot Traces */}
+          {/* Bold Plot Traces (GS12) */}
           {filteredSeries.map((s) => {
             if (s.data.length === 0) return null;
             const pathD = s.data
-              .map((pt, i) => `${i === 0 ? 'M' : 'L'}${toX(pt.t).toFixed(1)},${toY(pt.v).toFixed(1)}`)
+              .map(
+                (pt, i) =>
+                  `${i === 0 ? 'M' : 'L'}${toX(pt.t).toFixed(1)},${toY(pt.v).toFixed(1)}`
+              )
               .join(' ');
 
             const lastPt = s.data[s.data.length - 1];
@@ -261,48 +264,44 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
 
             return (
               <g key={s.label}>
-                {/* Subtle area fill for single-series charts */}
                 {filteredSeries.length === 1 && s.data.length > 1 && (
                   <path
                     d={`${pathD} L${toX(lastPt.t).toFixed(1)},${(padT + plotH).toFixed(1)} L${toX(firstPt.t).toFixed(1)},${(padT + plotH).toFixed(1)} Z`}
                     fill={s.color}
-                    fillOpacity={darkTheme ? 0.16 : 0.1}
+                    fillOpacity={darkTheme ? 0.16 : 0.09}
                   />
                 )}
-                {/* Bold GS12 trace */}
                 <path
                   d={pathD}
                   fill="none"
                   stroke={s.color}
-                  strokeWidth="3"
+                  strokeWidth="3.2"
                   strokeLinejoin="round"
                   strokeLinecap="round"
                 />
-                {/* Live endpoint marker */}
                 <circle
                   cx={toX(lastPt.t)}
                   cy={toY(lastPt.v)}
                   r="4.5"
                   fill={s.color}
                   stroke={darkTheme ? '#0B1120' : '#FFFFFF'}
-                  strokeWidth="2"
+                  strokeWidth="1.8"
                 />
               </g>
             );
           })}
 
-          {/* Empty state overlay */}
           {filteredSeries.every((s) => s.data.length === 0) && (
             <text
               x={padL + plotW / 2}
               y={padT + plotH / 2}
               textAnchor="middle"
               fill={axisColor}
-              fontSize="14"
-              fontWeight="700"
-              opacity="0.65"
+              fontSize="16"
+              fontWeight="800"
+              opacity="0.6"
             >
-              Awaiting Telemetry Stream...
+              Awaiting Telemetry...
             </text>
           )}
         </svg>

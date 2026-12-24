@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CommandLogEntry,
   CommandTarget,
@@ -23,19 +23,15 @@ import {
   saveSessionSnapshot,
   SessionSummary,
 } from './services/sessionStore';
-import { ContainerDashboard } from './components/dashboard/ContainerDashboard';
-import { PocketQubeDashboard } from './components/dashboard/PocketQubeDashboard';
-import { MissionAlarmStrip } from './components/dashboard/MissionAlarmStrip';
-import { TelemetryChart } from './components/charts/TelemetryChart';
+import { CockpitSidebar } from './components/cockpit/CockpitSidebar';
+import { CockpitAnalyticsGrid } from './components/cockpit/CockpitAnalyticsGrid';
 import { CommandConsole } from './components/panels/CommandConsole';
 import { SimulationPanel } from './components/panels/SimulationPanel';
 import { RadioConfigPanel } from './components/panels/RadioConfigPanel';
 import { MissionChecklistPanel } from './components/panels/MissionChecklistPanel';
-import { LivePacketLog, RawLogLine } from './components/panels/LivePacketLog';
+import { RawLogLine } from './components/panels/LivePacketLog';
 import {
   Rocket,
-  Radio,
-  Cpu,
   Terminal,
   Activity,
   Settings,
@@ -46,20 +42,43 @@ import {
   Download,
   RotateCcw,
   LayoutDashboard,
+  ChevronUp,
+  ChevronDown,
 } from 'lucide-react';
 
-type ActiveTab =
-  | 'overview'
-  | 'container'
-  | 'pocketqube'
-  | 'commands'
-  | 'simulation'
-  | 'radio'
-  | 'checklist';
+type ActiveView = 'cockpit' | 'simulation' | 'radio' | 'commands' | 'checklist';
+
+const RADIO_CONFIG_STORAGE_KEY = 'cansat2027_radio_config_v1';
+
+const DEFAULT_RADIO_CONFIG: RadioConfig = {
+  teamId: '1001',
+  channel: 6,
+  gsMac: 'A4:CF:12:8B:31:01',
+  containerMac: 'A4:CF:12:8B:31:02',
+  pqMac: 'A4:CF:12:8B:31:03',
+  strictTeamFilter: true,
+  includeScienceExp: true,
+  backupRadioEnabled: false,
+  backupRadioBand: '900 MHz',
+};
+
+function loadSavedRadioConfig(): RadioConfig {
+  try {
+    const raw = window.localStorage.getItem(RADIO_CONFIG_STORAGE_KEY);
+    if (!raw) return DEFAULT_RADIO_CONFIG;
+    const parsed = JSON.parse(raw) as Partial<RadioConfig>;
+    return { ...DEFAULT_RADIO_CONFIG, ...parsed };
+  } catch {
+    return DEFAULT_RADIO_CONFIG;
+  }
+}
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
-  // GS12 Default: Sunlight-readable high-contrast Light Theme
+  const [activeView, setActiveView] = useState<ActiveView>('cockpit');
+  const [focusNode, setFocusNode] = useState<'ALL' | 'CONTAINER' | 'POCKETQUBE'>('ALL');
+  const [logOpen, setLogOpen] = useState<boolean>(false);
+
+  // GS12 Default: Sunlight-readable Diganta Light Theme
   const [darkTheme, setDarkTheme] = useState<boolean>(false);
   const [emaSmoothing, setEmaSmoothing] = useState<boolean>(false);
   const [windowSeconds, setWindowSeconds] = useState<number | null>(120);
@@ -78,21 +97,19 @@ export function App() {
   const [cStale, setCStale] = useState<boolean>(false);
   const [pStale, setPStale] = useState<boolean>(false);
 
-  // Live raw packet / event log (capped at 250 lines for UI speed)
+  // Live raw packet / event log
   const [rawLog, setRawLog] = useState<RawLogLine[]>([]);
 
-  // Radio & Team Config (X1-X6)
-  const [radioConfig, setRadioConfig] = useState<RadioConfig>({
-    teamId: '1001',
-    channel: 6,
-    gsMac: 'A4:CF:12:8B:31:01',
-    containerMac: 'A4:CF:12:8B:31:02',
-    pqMac: 'A4:CF:12:8B:31:03',
-    strictTeamFilter: true,
-    includeScienceExp: true,
-    backupRadioEnabled: false,
-    backupRadioBand: '900 MHz',
-  });
+  // Radio & Team Config (X1-X6) persisted in localStorage
+  const [radioConfig, setRadioConfig] = useState<RadioConfig>(loadSavedRadioConfig);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(RADIO_CONFIG_STORAGE_KEY, JSON.stringify(radioConfig));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [radioConfig]);
 
   // Link source: Built-in Mission Simulator vs Real USB Web Serial
   const [linkSource, setLinkSource] = useState<LinkSource>('SIMULATOR');
@@ -126,6 +143,9 @@ export function App() {
     lastSentPressure: null,
   }));
 
+  const simStateRef = useRef<SimModeState>(simState);
+  simStateRef.current = simState;
+
   const simulatorRef = useRef<CanSatFlightSimulator | null>(null);
   const serialRef = useRef<SerialLinkService>(new SerialLinkService());
   const latestContainerRef = useRef<ContainerTelemetry | null>(null);
@@ -133,12 +153,10 @@ export function App() {
   const radioConfigRef = useRef<RadioConfig>(radioConfig);
   radioConfigRef.current = radioConfig;
 
-  // Apply theme class to document root
   useEffect(() => {
     document.documentElement.classList.toggle('theme-dark', darkTheme);
   }, [darkTheme]);
 
-  // 1 Hz UTC clock + Hz rate calculator + 3s stale link watchdog
   useEffect(() => {
     const id = window.setInterval(() => {
       setUtcNow(new Date().toISOString().substring(11, 19));
@@ -156,12 +174,10 @@ export function App() {
     return () => window.clearInterval(id);
   }, []);
 
-  // Load saved IndexedDB session list on mount
   useEffect(() => {
     listSessions().then(setSavedSessions).catch(() => {});
   }, []);
 
-  // Auto-persist active flight session to IndexedDB every 2 seconds (GS13 crash safety)
   const containerPacketsRef = useRef<ContainerTelemetry[]>(containerPackets);
   containerPacketsRef.current = containerPackets;
   const pqPacketsRef = useRef<PocketQubeTelemetry[]>(pqPackets);
@@ -226,7 +242,6 @@ export function App() {
     [appendRawLog]
   );
 
-  // Initialize & run built-in physics simulator when linkSource === 'SIMULATOR'
   useEffect(() => {
     if (linkSource !== 'SIMULATOR') {
       simulatorRef.current?.stop();
@@ -245,12 +260,10 @@ export function App() {
     };
   }, [linkSource, ingestContainer, ingestPq]);
 
-  // Keep simulator teamId synced
   useEffect(() => {
     simulatorRef.current?.setTeamId(radioConfig.teamId || '1001');
   }, [radioConfig.teamId]);
 
-  // Unified Command Dispatcher (X5: unicast addressed to Team C / P)
   const sendCommand = useCallback(
     async (target: CommandTarget, command: string) => {
       const cleanCmd = command.trim().toUpperCase().replace(/,/g, '_');
@@ -297,31 +310,30 @@ export function App() {
     [linkSource, appendRawLog]
   );
 
-  // 1 Hz SIMP Uplink Streamer (GS8)
+  // 1 Hz SIMP Uplink Streamer (GS8) — side-effect-safe outside React state updater
   useEffect(() => {
     if (!simState.running || !simState.activated) return;
 
     const timer = window.setInterval(() => {
-      setSimState((prev) => {
-        if (!prev.running || prev.currentIndex >= prev.profile.length) {
-          return { ...prev, running: false };
-        }
-        const pt = prev.profile[prev.currentIndex];
-        sendCommand(simTarget, `SIMP_${pt.pressurePa}`);
-        const nextIdx = prev.currentIndex + 1;
-        return {
-          ...prev,
-          currentIndex: nextIdx,
-          lastSentPressure: pt.pressurePa,
-          running: nextIdx < prev.profile.length,
-        };
-      });
+      const cur = simStateRef.current;
+      if (!cur.running || cur.currentIndex >= cur.profile.length) {
+        setSimState((prev) => ({ ...prev, running: false }));
+        return;
+      }
+      const pt = cur.profile[cur.currentIndex];
+      const nextIdx = cur.currentIndex + 1;
+      void sendCommand(simTarget, `SIMP_${pt.pressurePa}`);
+      setSimState((prev) => ({
+        ...prev,
+        currentIndex: nextIdx,
+        lastSentPressure: pt.pressurePa,
+        running: nextIdx < prev.profile.length,
+      }));
     }, 1000);
 
     return () => window.clearInterval(timer);
   }, [simState.running, simState.activated, simTarget, sendCommand]);
 
-  // Connect / Disconnect Web Serial
   const handleToggleSerial = async () => {
     setSerialError(null);
     if (serialConnected) {
@@ -417,122 +429,135 @@ export function App() {
   const latestC =
     containerPackets.length > 0 ? containerPackets[containerPackets.length - 1] : null;
   const latestP = pqPackets.length > 0 ? pqPackets[pqPackets.length - 1] : null;
+  const latestLog = rawLog.length > 0 ? rawLog[rawLog.length - 1] : null;
 
-  const combinedAltSeries = useMemo(
-    () => [
-      {
-        label: `Container (${radioConfig.teamId}C)`,
-        color: '#1D4ED8',
-        data: containerPackets.map((p) => ({ t: p.MISSION_TIME, v: p.ALTITUDE })),
-        decimals: 1,
-      },
-      {
-        label: `PocketQube (${radioConfig.teamId}P)`,
-        color: '#059669',
-        data: pqPackets.map((p) => ({
-          t: latestC ? p.MISSION_TIME + (latestC.MISSION_TIME - p.MISSION_TIME) : p.MISSION_TIME,
-          v: p.ALTITUDE,
-        })),
-        decimals: 1,
-      },
-    ],
-    [containerPackets, pqPackets, radioConfig.teamId, latestC]
-  );
-
-  // Align PQ timeline cleanly to Container mission clock on overview chart
-  const overviewAltSeries = useMemo(() => {
-    const pqStartOffset =
-      containerPackets.length > 0 && pqPackets.length > 0
-        ? Math.max(
-            0,
-            (pqPackets[0]._receivedAt - containerPackets[0]._receivedAt) / 1000
-          )
-        : 0;
-
-    return [
-      {
-        label: `Container ${radioConfig.teamId}C`,
-        color: '#1D4ED8',
-        data: containerPackets.map((p) => ({ t: p.MISSION_TIME, v: p.ALTITUDE })),
-        decimals: 1,
-      },
-      {
-        label: `PocketQube ${radioConfig.teamId}P`,
-        color: '#059669',
-        data: pqPackets.map((p) => ({
-          t: Number((pqStartOffset + p.MISSION_TIME).toFixed(2)),
-          v: p.ALTITUDE,
-        })),
-        decimals: 1,
-      },
-    ];
-  }, [containerPackets, pqPackets, radioConfig.teamId]);
-
-  void combinedAltSeries;
-
-  const navItems: { id: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'overview', label: 'Mission Overview', icon: LayoutDashboard },
-    { id: 'container', label: `Container (${radioConfig.teamId}C)`, icon: Radio },
-    { id: 'pocketqube', label: `PocketQube (${radioConfig.teamId}P)`, icon: Cpu },
-    { id: 'commands', label: 'Commands', icon: Terminal },
-    { id: 'simulation', label: 'Simulation Mode', icon: Activity },
-    { id: 'radio', label: 'Radio & CSV Export', icon: Settings },
-    { id: 'checklist', label: 'Launch Checklist', icon: ClipboardCheck },
+  const navItems: {
+    id: ActiveView;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }[] = [
+    { id: 'cockpit', label: 'Cockpit', icon: LayoutDashboard },
+    { id: 'simulation', label: 'Sim Mode', icon: Activity },
+    { id: 'radio', label: 'Radio/CSV', icon: Settings },
+    { id: 'commands', label: 'Cmd Log', icon: Terminal },
+    { id: 'checklist', label: 'Checklist', icon: ClipboardCheck },
   ];
 
+  const linkIndicatorText =
+    linkSource === 'SIMULATOR'
+      ? 'SIM'
+      : serialConnected
+      ? cStale && pStale
+        ? 'STALE'
+        : 'LIVE'
+      : 'OFFLINE';
+
+  const linkIndicatorColor =
+    linkSource === 'SIMULATOR'
+      ? 'text-amber-600'
+      : serialConnected && !(cStale && pStale)
+      ? 'text-emerald-600'
+      : 'text-red-600';
+
   return (
-    <div className="min-h-screen flex flex-col">
-      {/* Top Mission Control Header */}
-      <header className="sticky top-0 z-30 bg-[var(--gs-surface)] border-b-2 border-[var(--gs-border)] shadow-sm">
-        <div className="max-w-[1680px] mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-          {/* Brand + Team Badge */}
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-blue-700 text-white flex items-center justify-center shadow-sm shrink-0">
-              <Rocket className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-[18px] font-extrabold tracking-tight text-[var(--gs-ink)] leading-none">
-                  CanSat 2027 Ground Station
-                </h1>
-                <span className="font-mono-num text-[12px] font-extrabold px-2 py-0.5 rounded bg-[var(--gs-accent-bg)] text-[var(--gs-accent)]">
-                  TEAM {radioConfig.teamId} · CH {radioConfig.channel}
-                </span>
-              </div>
-              <div className="mt-1 flex items-center gap-3 text-[12px] font-bold text-[var(--gs-ink-muted)]">
-                <span className="font-mono-num">UTC {utcNow}</span>
-                <span>·</span>
-                <span>ESP-NOW Unicast</span>
-                <span>·</span>
-                <span className="text-[var(--gs-good)]">GS12 Sunlight Ready</span>
-              </div>
+    <div className="min-h-screen xl:h-screen xl:overflow-hidden flex flex-col bg-[var(--gs-bg)] relative">
+      {/* Single Unified Diganta Header Bar (~46px) */}
+      <header className="shrink-0 bg-[var(--gs-surface)] border-b-2 border-[var(--gs-border)] px-2.5 py-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Brand + Team + Compact Nav Pills */}
+          <div className="flex items-center gap-2">
+            <span className="text-[19px] font-extrabold tracking-tight text-blue-700 leading-none">
+              BRACU DIGANTA
+            </span>
+            <span className="font-mono-num text-[13px] font-extrabold px-1.5 py-0.5 rounded bg-[var(--gs-accent-bg)] text-[var(--gs-accent)]">
+              {radioConfig.teamId} · CH{radioConfig.channel}
+            </span>
+
+            <div className="flex items-center gap-0.5 bg-[var(--gs-surface-alt)] p-0.5 rounded border border-[var(--gs-border)]">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = activeView === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => setActiveView(item.id)}
+                    className={`flex items-center gap-1 px-2 py-0.5 rounded text-[13px] font-extrabold cursor-pointer transition ${
+                      active
+                        ? 'bg-blue-700 text-white'
+                        : 'text-[var(--gs-ink-muted)] hover:text-[var(--gs-ink)]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    {item.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          {/* Link & Flight Controls */}
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Link Source Switch */}
-            <div className="flex rounded-lg border-[1.5px] border-[var(--gs-border-strong)] overflow-hidden bg-[var(--gs-surface-alt)]">
+          {/* Inline Diganta Status Cards */}
+          <div className="flex flex-wrap items-center gap-1.5 font-mono-num">
+            <div className="diganta-status-card !py-0.5 !px-2 !text-[13px]" title="Container TX / GS RX">
+              C:{latestC ? `${latestC.PACKET_COUNT}/${latestC._gsRxCount}` : '0/0'} ({cRateHz.toFixed(0)}Hz)
+            </div>
+            <div className="diganta-status-card !py-0.5 !px-2 !text-[13px]" title="PocketQube TX / GS RX">
+              P:{latestP ? `${latestP.PACKET_COUNT}/${latestP._gsRxCount}` : '0/0'} ({pqRateHz.toFixed(0)}Hz)
+            </div>
+            <div className="diganta-status-card !py-0.5 !px-2 !text-[13px]">
+              UTC {utcNow}
+            </div>
+            <div className="diganta-status-card !py-0.5 !px-2 !text-[13px] text-blue-700">
+              {latestC ? latestC.STATE : 'LAUNCH_PAD'}
+            </div>
+          </div>
+
+          {/* Right: Link Controls + Launch + Focus Mode */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {activeView === 'cockpit' && (
+              <div className="flex rounded border border-[var(--gs-border-strong)] overflow-hidden bg-[var(--gs-surface-alt)]">
+                {(
+                  [
+                    { id: 'ALL', label: 'C+P' },
+                    { id: 'CONTAINER', label: 'C' },
+                    { id: 'POCKETQUBE', label: 'P' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    onClick={() => setFocusNode(opt.id)}
+                    className={`px-2 py-0.5 text-[12.5px] font-extrabold cursor-pointer ${
+                      focusNode === opt.id
+                        ? 'bg-blue-700 text-white'
+                        : 'text-[var(--gs-ink-muted)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="flex rounded border border-[var(--gs-border-strong)] overflow-hidden bg-[var(--gs-surface-alt)]">
               <button
                 onClick={() => setLinkSource('SIMULATOR')}
-                className={`px-3 py-1.5 text-[13px] font-extrabold cursor-pointer transition ${
+                className={`px-2 py-0.5 text-[12.5px] font-extrabold cursor-pointer ${
                   linkSource === 'SIMULATOR'
                     ? 'bg-blue-700 text-white'
-                    : 'text-[var(--gs-ink-muted)] hover:text-[var(--gs-ink)]'
+                    : 'text-[var(--gs-ink-muted)]'
                 }`}
               >
-                Flight Sim
+                Sim
               </button>
               <button
                 onClick={() => setLinkSource('SERIAL')}
-                className={`px-3 py-1.5 text-[13px] font-extrabold cursor-pointer transition flex items-center gap-1 ${
+                className={`px-2 py-0.5 text-[12.5px] font-extrabold cursor-pointer flex items-center gap-0.5 ${
                   linkSource === 'SERIAL'
                     ? 'bg-blue-700 text-white'
-                    : 'text-[var(--gs-ink-muted)] hover:text-[var(--gs-ink)]'
+                    : 'text-[var(--gs-ink-muted)]'
                 }`}
               >
-                <Usb className="w-3.5 h-3.5" />
-                USB Serial
+                <Usb className="w-3 h-3" />
+                USB
               </button>
             </div>
 
@@ -540,399 +565,267 @@ export function App() {
               <>
                 <button
                   onClick={() => simulatorRef.current?.triggerLaunch()}
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[13px] font-extrabold cursor-pointer shadow-sm"
+                  className="diganta-btn-success !text-[13px] px-2.5 py-0.5 flex items-center gap-1"
                 >
-                  <Rocket className="w-4 h-4" />
-                  Launch Demo Flight
+                  <Rocket className="w-3.5 h-3.5" />
+                  Launch
                 </button>
                 <button
                   onClick={handleResetMission}
-                  title="Reset mission data"
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border-[1.5px] border-[var(--gs-border-strong)] bg-[var(--gs-surface-alt)] text-[13px] font-extrabold text-[var(--gs-ink)] cursor-pointer"
+                  className="diganta-btn !text-[13px] px-2 py-0.5"
+                  title="Reset mission"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  Reset
                 </button>
               </>
             ) : (
-              <div className="flex items-center gap-1.5">
+              <>
                 <select
                   value={baudRate}
                   onChange={(e) => setBaudRate(Number(e.target.value))}
                   disabled={serialConnected}
-                  className="px-2 py-1.5 rounded-lg border-[1.5px] border-[var(--gs-border-strong)] bg-[var(--gs-surface-alt)] font-mono-num text-[13px] font-bold text-[var(--gs-ink)]"
+                  className="px-1.5 py-0.5 rounded border border-[var(--gs-border-strong)] bg-[var(--gs-surface)] font-mono-num text-[12.5px] font-extrabold"
                 >
                   <option value={115200}>115200</option>
                   <option value={921600}>921600</option>
                 </select>
                 <button
                   onClick={handleToggleSerial}
-                  className={`px-3.5 py-1.5 rounded-lg text-[13px] font-extrabold text-white cursor-pointer ${
-                    serialConnected
-                      ? 'bg-red-700 hover:bg-red-800'
-                      : 'bg-emerald-700 hover:bg-emerald-800'
+                  className={`!text-[13px] px-2.5 py-0.5 ${
+                    serialConnected ? 'diganta-btn-danger' : 'diganta-btn-success'
                   }`}
                 >
-                  {serialConnected ? 'Disconnect ESP32' : 'Connect ESP32 USB'}
+                  {serialConnected ? 'Disconnect' : 'Connect'}
                 </button>
-              </div>
+              </>
             )}
 
-            {/* Plot Time Window */}
-            <select
-              value={windowSeconds ?? 'ALL'}
-              onChange={(e) =>
-                setWindowSeconds(e.target.value === 'ALL' ? null : Number(e.target.value))
-              }
-              className="px-2.5 py-1.5 rounded-lg border-[1.5px] border-[var(--gs-border-strong)] bg-[var(--gs-surface-alt)] font-mono-num text-[13px] font-extrabold text-[var(--gs-ink)]"
-              title="Real-time plot window"
-            >
-              <option value={60}>Window: 60s</option>
-              <option value={120}>Window: 120s</option>
-              <option value="ALL">Window: Full Flight</option>
-            </select>
-
-            {/* EMA Plot Smoothing Toggle (Display only; CSV always logs raw) */}
-            <button
-              onClick={() => setEmaSmoothing((e) => !e)}
-              title="Toggle EMA display smoothing on charts (CSV always records raw values)"
-              className={`px-2.5 py-1.5 rounded-lg border-[1.5px] text-[13px] font-extrabold cursor-pointer transition ${
-                emaSmoothing
-                  ? 'border-blue-700 bg-blue-700 text-white'
-                  : 'border-[var(--gs-border-strong)] bg-[var(--gs-surface-alt)] text-[var(--gs-ink)]'
-              }`}
-            >
-              EMA: {emaSmoothing ? 'ON' : 'OFF'}
-            </button>
-
-            {/* Quick CSV Export */}
-            <button
-              onClick={handleQuickExport}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border-[1.5px] border-blue-700 bg-[var(--gs-accent-bg)] text-[var(--gs-accent)] hover:bg-blue-700 hover:text-white text-[13px] font-extrabold cursor-pointer transition"
-            >
-              <Download className="w-4 h-4" />
-              Export CSVs
-            </button>
-
-            {/* Daylight / Dark Toggle */}
             <button
               onClick={() => setDarkTheme((d) => !d)}
-              title="Toggle GS12 Sunlight Daylight vs Lab Dark theme"
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border-[1.5px] border-[var(--gs-border-strong)] bg-[var(--gs-surface-alt)] text-[13px] font-extrabold text-[var(--gs-ink)] cursor-pointer"
+              className="diganta-btn !text-[13px] px-2 py-0.5"
+              title="Toggle GS12 Sunlight Light vs Lab Dark"
             >
-              {darkTheme ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
-              {darkTheme ? 'Daylight' : 'Lab Dark'}
+              {darkTheme ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5" />}
             </button>
+
+            <span className={`font-mono-num text-[13px] font-extrabold ${linkIndicatorColor}`}>
+              ● {linkIndicatorText}
+            </span>
           </div>
         </div>
 
         {serialError && (
-          <div className="bg-[var(--gs-danger-bg)] text-[var(--gs-danger)] text-[13px] font-bold px-4 py-1.5 text-center border-t border-red-400">
+          <div className="mt-1 bg-[var(--gs-danger-bg)] text-[var(--gs-danger)] text-[13px] font-extrabold px-3 py-1 rounded text-center">
             Serial Link Error: {serialError}
           </div>
         )}
-
-        {/* Navigation Bar */}
-        <nav className="max-w-[1680px] mx-auto px-4 flex items-center gap-1 overflow-x-auto border-t border-[var(--gs-border)] bg-[var(--gs-surface-alt)]">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setActiveTab(item.id)}
-                className={`flex items-center gap-1.5 px-3 py-2 text-[13.5px] font-extrabold border-b-[3px] whitespace-nowrap cursor-pointer transition ${
-                  active
-                    ? 'border-blue-700 text-[var(--gs-accent)] bg-[var(--gs-surface)]'
-                    : 'border-transparent text-[var(--gs-ink-muted)] hover:text-[var(--gs-ink)]'
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
       </header>
 
-      {/* Main Content Area */}
-      <main className="flex-1 max-w-[1680px] w-full mx-auto p-4 flex flex-col gap-4">
-        {/* CanSat 2027 Real-Time Mission Alarm & Link Watchdog Strip */}
-        <MissionAlarmStrip
-          latestC={latestC}
-          latestP={latestP}
-          cStale={cStale}
-          pStale={pStale}
-          radioConfig={radioConfig}
-        />
-
-        {activeTab === 'overview' && (
-          <div className="flex flex-col gap-4">
-            {/* Dual-Node Executive Mission Strip */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {/* Container Live Summary Card */}
-              <div className="gs-panel p-4 flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-full bg-blue-700" />
-                    <h2 className="text-[18px] font-extrabold text-[var(--gs-ink)]">
-                      Container ({radioConfig.teamId}C)
-                    </h2>
-                  </div>
-                  <span className="font-mono-num text-[13px] font-extrabold px-2.5 py-0.5 rounded bg-blue-700 text-white">
-                    {latestC ? latestC.STATE : 'AWAITING LINK'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-4 gap-2 font-mono-num">
-                  <div className="gs-panel-alt p-2.5">
-                    <div className="text-[11px] font-bold uppercase text-[var(--gs-ink-subtle)]">Alt</div>
-                    <div className="text-[20px] font-extrabold text-[var(--gs-ink)]">
-                      {latestC ? `${latestC.ALTITUDE.toFixed(1)}m` : '—'}
-                    </div>
-                  </div>
-                  <div className="gs-panel-alt p-2.5">
-                    <div className="text-[11px] font-bold uppercase text-[var(--gs-ink-subtle)]">Temp</div>
-                    <div className="text-[20px] font-extrabold text-[var(--gs-ink)]">
-                      {latestC ? `${latestC.TEMPERATURE.toFixed(1)}°` : '—'}
-                    </div>
-                  </div>
-                  <div className="gs-panel-alt p-2.5">
-                    <div className="text-[11px] font-bold uppercase text-[var(--gs-ink-subtle)]">Batt</div>
-                    <div className="text-[20px] font-extrabold text-[var(--gs-ink)]">
-                      {latestC ? `${latestC.BATT_V.toFixed(2)}V` : '—'}
-                    </div>
-                  </div>
-                  <div className="gs-panel-alt p-2.5">
-                    <div className="text-[11px] font-bold uppercase text-[var(--gs-ink-subtle)]">RX / Hz</div>
-                    <div className="text-[17px] font-extrabold text-[var(--gs-ink)] whitespace-nowrap">
-                      {latestC ? `${latestC._gsRxCount}` : '0'} · {cRateHz.toFixed(0)}Hz
-                    </div>
-                  </div>
-                </div>
-                {/* Quick Launch-Day Container Buttons */}
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <button
-                    onClick={() => sendCommand('CONTAINER', 'CAL')}
-                    className="px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[13px] font-extrabold cursor-pointer"
-                  >
-                    CAL
-                  </button>
-                  <button
-                    onClick={() => sendCommand('CONTAINER', 'ARM')}
-                    className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[13px] font-extrabold cursor-pointer"
-                  >
-                    ARM
-                  </button>
-                  <button
-                    onClick={() => sendCommand('CONTAINER', 'MEC_RELEASE')}
-                    className="px-3 py-1.5 rounded-lg border-[1.5px] border-red-600/60 bg-[var(--gs-danger-bg)] text-[var(--gs-danger)] text-[13px] font-extrabold cursor-pointer"
-                  >
-                    Release PQ
-                  </button>
-                  <button
-                    onClick={() => setActiveTab('container')}
-                    className="ml-auto text-[13px] font-extrabold text-[var(--gs-accent)] hover:underline cursor-pointer"
-                  >
-                    Open Full Container View →
-                  </button>
-                </div>
-              </div>
-
-              {/* PocketQube Live Summary Card */}
-              <div className="gs-panel p-4 flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`w-3 h-3 rounded-full ${
-                        latestP ? 'bg-emerald-600' : 'bg-slate-400'
-                      }`}
-                    />
-                    <h2 className="text-[18px] font-extrabold text-[var(--gs-ink)]">
-                      PocketQube ({radioConfig.teamId}P)
-                    </h2>
-                  </div>
-                  <span
-                    className={`font-mono-num text-[13px] font-extrabold px-2.5 py-0.5 rounded ${
-                      latestP
-                        ? 'bg-emerald-700 text-white'
-                        : 'bg-[var(--gs-surface-alt)] text-[var(--gs-ink-muted)] border border-[var(--gs-border)]'
-                    }`}
-                  >
-                    {latestP ? `ONLINE · ${pqRateHz.toFixed(0)} Hz` : 'OFF (STOWED)'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-4 gap-2 font-mono-num">
-                  <div className="gs-panel-alt p-2.5">
-                    <div className="text-[11px] font-bold uppercase text-[var(--gs-ink-subtle)]">Alt</div>
-                    <div className="text-[20px] font-extrabold text-[var(--gs-ink)]">
-                      {latestP ? `${latestP.ALTITUDE.toFixed(1)}m` : '—'}
-                    </div>
-                  </div>
-                  <div className="gs-panel-alt p-2.5">
-                    <div className="text-[11px] font-bold uppercase text-[var(--gs-ink-subtle)]">Solar 1/2</div>
-                    <div className="text-[18px] font-extrabold text-[var(--gs-ink)]">
-                      {latestP ? `${latestP.SOLAR_1.toFixed(1)}/${latestP.SOLAR_2.toFixed(1)}V` : '—'}
-                    </div>
-                  </div>
-                  <div className="gs-panel-alt p-2.5">
-                    <div className="text-[11px] font-bold uppercase text-[var(--gs-ink-subtle)]">Cam Yaw</div>
-                    <div className="text-[20px] font-extrabold text-[var(--gs-ink)]">
-                      {latestP ? `${latestP._yaw.toFixed(0)}°` : '—'}
-                    </div>
-                  </div>
-                  <div className="gs-panel-alt p-2.5">
-                    <div className="text-[11px] font-bold uppercase text-[var(--gs-ink-subtle)]">GNSS Sats</div>
-                    <div className="text-[20px] font-extrabold text-[var(--gs-ink)]">
-                      {latestP ? latestP.GNSS_SATS : '—'}
-                    </div>
-                  </div>
-                </div>
-                {/* Quick Launch-Day PQ Buttons */}
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <button
-                    onClick={() => sendCommand('POCKETQUBE', 'MEC_BOOM')}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[13px] font-extrabold cursor-pointer"
-                  >
-                    Deploy Boom
-                  </button>
-                  <button
-                    onClick={() => sendCommand('POCKETQUBE', 'ROTATE_CAM_+45')}
-                    className="px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[13px] font-extrabold cursor-pointer"
-                  >
-                    Cam +45°
-                  </button>
-                  <button
-                    onClick={() => sendCommand('POCKETQUBE', 'VIDEO_ON')}
-                    className="px-3 py-1.5 rounded-lg border-[1.5px] border-[var(--gs-border-strong)] bg-[var(--gs-surface-alt)] text-[var(--gs-ink)] text-[13px] font-extrabold cursor-pointer"
-                  >
-                    Video ON
-                  </button>
-                  <button
-                    onClick={() => setActiveTab('pocketqube')}
-                    className="ml-auto text-[13px] font-extrabold text-[var(--gs-accent)] hover:underline cursor-pointer"
-                  >
-                    Open Full PocketQube View →
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Unified Altitude Profile (Container + PocketQube Separation) */}
-            <TelemetryChart
-              title="Mission Altitude Profile — Container & PocketQube Separation"
-              unit="m"
-              badgeText="90% Release @ ~605m"
-              height={230}
-              darkTheme={darkTheme}
-              windowSeconds={windowSeconds}
-              yMinFixed={0}
-              series={overviewAltSeries}
+      {/* Main Content Area: Exact Remaining Viewport Height (Zero Vertical Scroll in Cockpit) */}
+      <main className="flex-1 min-h-0 p-2 flex flex-col overflow-y-auto xl:overflow-hidden">
+        {activeView === 'cockpit' && (
+          <div className="flex-1 min-h-0 flex flex-col xl:flex-row gap-2">
+            <CockpitSidebar
+              teamId={radioConfig.teamId}
+              latestC={latestC}
+              latestP={latestP}
+              cStale={cStale}
+              pStale={pStale}
+              radioConfig={radioConfig}
+              onSendCommand={sendCommand}
             />
-
-            {/* Full Container & PocketQube Dashboards Stacked Below for Single-Screen Monitoring (GS1) */}
-            <ContainerDashboard
-              packets={containerPackets}
-              rxRateHz={cRateHz}
+            <CockpitAnalyticsGrid
+              containerPackets={containerPackets}
+              pqPackets={pqPackets}
               darkTheme={darkTheme}
               windowSeconds={windowSeconds}
               emaSmoothing={emaSmoothing}
-            />
-            <PocketQubeDashboard
-              packets={pqPackets}
-              rxRateHz={pqRateHz}
-              darkTheme={darkTheme}
-              windowSeconds={windowSeconds}
-              emaSmoothing={emaSmoothing}
+              focusNode={focusNode}
             />
           </div>
         )}
 
-        {activeTab === 'container' && (
-          <ContainerDashboard
-            packets={containerPackets}
-            rxRateHz={cRateHz}
-            darkTheme={darkTheme}
-            windowSeconds={windowSeconds}
-            emaSmoothing={emaSmoothing}
-          />
+        {activeView === 'simulation' && (
+          <div className="flex-1 min-h-0 overflow-y-auto max-w-[1400px] w-full mx-auto">
+            <SimulationPanel
+              simState={simState}
+              simTarget={simTarget}
+              onChangeTarget={setSimTarget}
+              onSimEnable={() => {
+                void sendCommand(simTarget, 'SIM_ENABLE');
+                setSimState((s) => ({ ...s, enabled: true }));
+              }}
+              onSimActivate={() => {
+                void sendCommand(simTarget, 'SIM_ACTIVATE');
+                setSimState((s) => ({ ...s, activated: true }));
+              }}
+              onSimDisable={() => {
+                void sendCommand(simTarget, 'SIM_DISABLE');
+                setSimState((s) => ({
+                  ...s,
+                  enabled: false,
+                  activated: false,
+                  running: false,
+                }));
+              }}
+              onLoadProfile={(name: string, points: SimProfilePoint[]) =>
+                setSimState((s) => ({
+                  ...s,
+                  profileName: name,
+                  profile: points,
+                  currentIndex: 0,
+                  running: false,
+                }))
+              }
+              onStartStream={() => setSimState((s) => ({ ...s, running: true }))}
+              onPauseStream={() => setSimState((s) => ({ ...s, running: false }))}
+              onResetStream={() =>
+                setSimState((s) => ({ ...s, running: false, currentIndex: 0 }))
+              }
+            />
+          </div>
         )}
 
-        {activeTab === 'pocketqube' && (
-          <PocketQubeDashboard
-            packets={pqPackets}
-            rxRateHz={pqRateHz}
-            darkTheme={darkTheme}
-            windowSeconds={windowSeconds}
-            emaSmoothing={emaSmoothing}
-          />
+        {activeView === 'radio' && (
+          <div className="flex-1 min-h-0 overflow-y-auto max-w-[1400px] w-full mx-auto">
+            <RadioConfigPanel
+              config={radioConfig}
+              onChangeConfig={setRadioConfig}
+              rejectedForeignCount={rejectedForeignCount}
+              containerPackets={containerPackets}
+              pqPackets={pqPackets}
+              savedSessions={savedSessions}
+              currentSessionId={sessionId}
+              onLoadSession={handleLoadSession}
+              onDeleteSession={handleDeleteSession}
+            />
+          </div>
         )}
 
-        {activeTab === 'commands' && (
-          <CommandConsole
-            teamId={radioConfig.teamId}
-            onSendCommand={sendCommand}
-            commandLog={commandLog}
-          />
+        {activeView === 'commands' && (
+          <div className="flex-1 min-h-0 overflow-y-auto max-w-[1400px] w-full mx-auto">
+            <CommandConsole
+              teamId={radioConfig.teamId}
+              onSendCommand={sendCommand}
+              commandLog={commandLog}
+            />
+          </div>
         )}
 
-        {activeTab === 'simulation' && (
-          <SimulationPanel
-            simState={simState}
-            simTarget={simTarget}
-            onChangeTarget={setSimTarget}
-            onSimEnable={() => {
-              sendCommand(simTarget, 'SIM_ENABLE');
-              setSimState((s) => ({ ...s, enabled: true }));
-            }}
-            onSimActivate={() => {
-              sendCommand(simTarget, 'SIM_ACTIVATE');
-              setSimState((s) => ({ ...s, activated: true }));
-            }}
-            onSimDisable={() => {
-              sendCommand(simTarget, 'SIM_DISABLE');
-              setSimState((s) => ({
-                ...s,
-                enabled: false,
-                activated: false,
-                running: false,
-              }));
-            }}
-            onLoadProfile={(name: string, points: SimProfilePoint[]) =>
-              setSimState((s) => ({
-                ...s,
-                profileName: name,
-                profile: points,
-                currentIndex: 0,
-                running: false,
-              }))
-            }
-            onStartStream={() => setSimState((s) => ({ ...s, running: true }))}
-            onPauseStream={() => setSimState((s) => ({ ...s, running: false }))}
-            onResetStream={() =>
-              setSimState((s) => ({ ...s, running: false, currentIndex: 0 }))
-            }
-          />
+        {activeView === 'checklist' && (
+          <div className="flex-1 min-h-0 overflow-y-auto max-w-[1400px] w-full mx-auto">
+            <MissionChecklistPanel />
+          </div>
         )}
-
-        {activeTab === 'radio' && (
-          <RadioConfigPanel
-            config={radioConfig}
-            onChangeConfig={setRadioConfig}
-            rejectedForeignCount={rejectedForeignCount}
-            containerPackets={containerPackets}
-            pqPackets={pqPackets}
-            savedSessions={savedSessions}
-            currentSessionId={sessionId}
-            onLoadSession={handleLoadSession}
-            onDeleteSession={handleDeleteSession}
-          />
-        )}
-
-        {activeTab === 'checklist' && <MissionChecklistPanel />}
       </main>
 
-      {/* Collapsible Docked Live Raw Packet & Command Stream */}
-      <LivePacketLog lines={rawLog} onClear={() => setRawLog([])} />
+      {/* Expandable Floating Packet Log Overlay (Never Pushes Main Grid Off-Screen) */}
+      {logOpen && (
+        <div className="fixed bottom-[42px] left-2 right-2 z-40 rounded-lg bg-[#0F172A] text-[#F1F5F9] border-2 border-slate-600 shadow-2xl p-2.5 h-[190px] flex flex-col">
+          <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-700 text-[13px] font-extrabold">
+            <span>Live Raw Packet & Command Stream ({rawLog.length})</span>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setRawLog([])}
+                className="px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-white cursor-pointer"
+              >
+                Clear
+              </button>
+              <button
+                onClick={() => setLogOpen(false)}
+                className="px-2 py-0.5 rounded bg-blue-700 hover:bg-blue-600 text-white cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+          <div className="flex-1 overflow-y-auto font-mono-num text-[12px] leading-relaxed">
+            {rawLog.length === 0 ? (
+              <div className="text-slate-400">Waiting for telemetry packets...</div>
+            ) : (
+              rawLog.map((line) => (
+                <div key={line.id} className="whitespace-nowrap truncate">
+                  <span className="text-slate-400">[{line.time}]</span>{' '}
+                  <span
+                    className={
+                      line.source === 'C'
+                        ? 'text-blue-400 font-bold'
+                        : line.source === 'P'
+                        ? 'text-emerald-400 font-bold'
+                        : 'text-amber-400 font-bold'
+                    }
+                  >
+                    [{line.source}]
+                  </span>{' '}
+                  {line.text}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Single Compact Diganta Footer Bar (~40px) */}
+      <footer className="shrink-0 bg-[var(--gs-surface)] border-t-2 border-[var(--gs-border)] px-2.5 py-1.5 flex items-center justify-between gap-2">
+        {/* Live Single-Line Packet Ticker (Click to Expand Full Terminal) */}
+        <button
+          onClick={() => setLogOpen((o) => !o)}
+          className="flex items-center gap-2 min-w-0 flex-1 text-left px-2 py-0.5 rounded bg-[#1F2937] text-[#F3F4F6] font-mono-num text-[12.5px] cursor-pointer hover:bg-[#111827]"
+          title="Click to expand raw packet terminal"
+        >
+          <Terminal className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+          <span className="truncate">
+            {latestLog
+              ? `[${latestLog.time}] [${latestLog.source}] ${latestLog.text}`
+              : 'Packet Log: Waiting for telemetry...'}
+          </span>
+          {logOpen ? (
+            <ChevronDown className="w-3.5 h-3.5 shrink-0 ml-auto" />
+          ) : (
+            <ChevronUp className="w-3.5 h-3.5 shrink-0 ml-auto" />
+          )}
+        </button>
+
+        {/* Footer Controls + USB CSV Export */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <select
+            value={windowSeconds ?? 'ALL'}
+            onChange={(e) =>
+              setWindowSeconds(e.target.value === 'ALL' ? null : Number(e.target.value))
+            }
+            className="px-2 py-0.5 rounded border border-[var(--gs-border-strong)] bg-[var(--gs-surface-alt)] font-mono-num text-[13px] font-extrabold"
+            title="Plot time window"
+          >
+            <option value={60}>60s</option>
+            <option value={120}>120s</option>
+            <option value="ALL">Full</option>
+          </select>
+
+          <button
+            onClick={() => setEmaSmoothing((e) => !e)}
+            className={`!text-[13px] px-2 py-0.5 ${
+              emaSmoothing ? 'diganta-btn-primary' : 'diganta-btn'
+            }`}
+          >
+            EMA:{emaSmoothing ? 'ON' : 'OFF'}
+          </button>
+
+          <button
+            onClick={() => setRawLog([])}
+            className="diganta-btn !text-[13px] px-2.5 py-0.5"
+          >
+            Clear Log
+          </button>
+
+          <button
+            onClick={handleQuickExport}
+            className="diganta-btn-primary !text-[13px] px-3 py-0.5 flex items-center gap-1.5"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export CSVs ({containerPackets.length}C / {pqPackets.length}P)
+          </button>
+        </div>
+      </footer>
     </div>
   );
 }

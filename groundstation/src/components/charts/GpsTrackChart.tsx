@@ -63,18 +63,19 @@ export const GpsTrackChart: React.FC<GpsTrackChartProps> = ({
     points.length > 0 ? toPx(points[points.length - 1].x, points[points.length - 1].y) : null;
 
   return (
-    <div className="gs-panel p-3.5 flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-[16px] font-extrabold tracking-tight text-[var(--gs-ink)]">
-          GPS Position & Ground Track
+    <div className="gs-panel p-2 flex flex-col h-full min-h-0 overflow-hidden gap-1">
+      <div className="flex items-center justify-between gap-1.5 shrink-0">
+        <h3 className="text-[14px] font-extrabold tracking-tight text-[var(--gs-ink)] truncate">
+          GPS Ground Track
         </h3>
-        <span className="font-mono-num text-[13px] font-bold px-2 py-0.5 rounded bg-[var(--gs-surface-alt)] border border-[var(--gs-border)] text-[var(--gs-ink)]">
-          SATS: {latest ? latest.GNSS_SATS : '—'} · Δ{currentDistM.toFixed(0)}m
+        <span className="diganta-hud !py-0.5 !px-2 font-mono-num text-[12px] font-extrabold shrink-0">
+          SATS:{latest ? latest.GNSS_SATS : '—'} · Δ{currentDistM.toFixed(0)}m
         </span>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-[240px_1fr] gap-3 items-center">
-        <svg viewBox={`0 0 ${size} ${size}`} className="w-full max-w-[235px] mx-auto block">
+      <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_135px] gap-2 items-center">
+        <div className="h-full min-h-0 flex items-center justify-center">
+          <svg viewBox={`0 0 ${size} ${size}`} className="max-h-full max-w-full w-auto h-full block">
           {/* Concentric Range Rings */}
           {[0.33, 0.66, 1].map((frac, i) => (
             <circle
@@ -150,30 +151,31 @@ export const GpsTrackChart: React.FC<GpsTrackChartProps> = ({
             </g>
           )}
         </svg>
+        </div>
 
-        {/* Numeric GNSS Readout Stack */}
-        <div className="grid grid-cols-2 gap-2">
-          <div className="gs-panel-alt p-2.5">
-            <div className="text-[12px] font-bold uppercase text-[var(--gs-ink-subtle)]">Latitude</div>
-            <div className="font-mono-num text-[17px] font-extrabold text-[var(--gs-ink)]">
-              {latest ? `${latest.GNSS_LATITUDE.toFixed(6)}°` : '—'}
+        {/* Compact Numeric GNSS Readout Stack */}
+        <div className="flex flex-col gap-1 min-w-0">
+          <div className="gs-panel-alt px-2 py-1">
+            <div className="text-[10px] font-extrabold uppercase text-[var(--gs-ink-subtle)]">Latitude</div>
+            <div className="font-mono-num text-[13px] font-extrabold text-[var(--gs-ink)] truncate">
+              {latest ? `${latest.GNSS_LATITUDE.toFixed(5)}°` : '—'}
             </div>
           </div>
-          <div className="gs-panel-alt p-2.5">
-            <div className="text-[12px] font-bold uppercase text-[var(--gs-ink-subtle)]">Longitude</div>
-            <div className="font-mono-num text-[17px] font-extrabold text-[var(--gs-ink)]">
-              {latest ? `${latest.GNSS_LONGITUDE.toFixed(6)}°` : '—'}
+          <div className="gs-panel-alt px-2 py-1">
+            <div className="text-[10px] font-extrabold uppercase text-[var(--gs-ink-subtle)]">Longitude</div>
+            <div className="font-mono-num text-[13px] font-extrabold text-[var(--gs-ink)] truncate">
+              {latest ? `${latest.GNSS_LONGITUDE.toFixed(5)}°` : '—'}
             </div>
           </div>
-          <div className="gs-panel-alt p-2.5">
-            <div className="text-[12px] font-bold uppercase text-[var(--gs-ink-subtle)]">GNSS Alt</div>
-            <div className="font-mono-num text-[17px] font-extrabold text-[var(--gs-ink)]">
+          <div className="gs-panel-alt px-2 py-1">
+            <div className="text-[10px] font-extrabold uppercase text-[var(--gs-ink-subtle)]">GNSS Alt</div>
+            <div className="font-mono-num text-[13px] font-extrabold text-[var(--gs-ink)]">
               {latest ? `${latest.GNSS_ALTITUDE.toFixed(1)} m` : '—'}
             </div>
           </div>
-          <div className="gs-panel-alt p-2.5">
-            <div className="text-[12px] font-bold uppercase text-[var(--gs-ink-subtle)]">GNSS UTC</div>
-            <div className="font-mono-num text-[17px] font-extrabold text-[var(--gs-ink)]">
+          <div className="gs-panel-alt px-2 py-1">
+            <div className="text-[10px] font-extrabold uppercase text-[var(--gs-ink-subtle)]">GNSS UTC</div>
+            <div className="font-mono-num text-[13px] font-extrabold text-[var(--gs-ink)]">
               {latest ? latest.GNSS_TIME : '—'}
             </div>
           </div>
